@@ -6,22 +6,32 @@ numvcpus = "4"
 displayName = "Zabbix Server"
 guestOS = "rhel8-64"
 
+# PCIe Infrastructure
+pcibridge0.present = "TRUE"
+pcibridge0.pcislotnumber = "17"
+pcibridge4.present = "TRUE"
+pcibridge4.pcislotnumber = "21"
+pcibridge4.virtualdev = "pcieRootPort"
+pcibridge4.functions = "8"
+
 # Hard Disk
 scsi0.present = "TRUE"
 scsi0.virtualDev = "lsilogic"
+scsi0.pcislotnumber = "16"
 scsi0:0.present = "TRUE"
 scsi0:0.fileName = "box-disk001.vmdk"
-scsi0:0.deviceType = "scsi-hardDisk"
+scsi0:0.deviceType = "disk"
 
 # Network
 ethernet0.present = "TRUE"
-ethernet0.networkName = "NAT"
+ethernet0.connectionType = "nat"
 ethernet0.virtualDev = "e1000"
 ethernet0.addressType = "generated"
 
 # Settings
 vmci0.present = "TRUE"
+vmci0.pcislotnumber = "35"
 hpet0.present = "TRUE"
 floppy0.present = "FALSE"
 sound.present = "FALSE"
-usb.present = "TRUE"
+usb.present = "FALSE"
