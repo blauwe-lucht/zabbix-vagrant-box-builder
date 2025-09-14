@@ -1,0 +1,25 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "Create Zabbix Box - Test Only",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/create-box.py",
+            "args": ["7.4.2", "--test-only"],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "justMyCode": false
+        },
+        {
+            "name": "Create Zabbix Box - Full Build",
+            "type": "python",
+            "request": "launch",
+            "program": "${workspaceFolder}/create-box.py",
+            "args": ["7.4.2"],
+            "console": "integratedTerminal",
+            "cwd": "${workspaceFolder}",
+            "justMyCode": false
+        }
+    ]
+}
