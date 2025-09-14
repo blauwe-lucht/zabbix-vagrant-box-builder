@@ -378,7 +378,7 @@ end
         
         with tempfile.TemporaryDirectory() as test_dir:
             test_path = Path(test_dir)
-            box_name = f"test-zabbix-{provider}"
+            box_name = f"test-zabbix-{self.version}-{provider}"
             
             try:
                 # Add box
@@ -495,7 +495,7 @@ end
 
         log("🔧 Creating both VirtualBox and VMware boxes...")
 
-        vm_name = f"zabbix-temp-{os.getpid()}"
+        vm_name = f"zabbix-box-builder-{self.version}-{os.getpid()}"
 
         try:
             self._import_and_configure_vm(vm_name)
