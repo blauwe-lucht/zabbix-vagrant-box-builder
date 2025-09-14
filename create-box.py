@@ -326,18 +326,7 @@ class ZabbixBoxBuilder:
         (vmware_dir / 'box.vmx').write_text(vmx_content.strip())
     
     def _setup_vagrant_user(self, vm_name: str):
-        import random
-        
-        # Use random high port to avoid conflicts
-        ssh_port = random.randint(50000, 60000)
-        log(f"Using SSH port {ssh_port}")
-        
-        # Configure port forwarding for SSH
-        log("Setting up SSH port forwarding...")
-        run_command([
-            'VBoxManage', 'modifyvm', vm_name,
-            '--natpf1', f'ssh,tcp,,{ssh_port},,22'
-        ])
+        ssh_port = self._setup_ssh_port_forwarding(vm_name)
         
         log("Starting VM for configuration...")
         run_command(['VBoxManage', 'startvm', vm_name, '--type', 'headless'])
@@ -526,6 +515,20 @@ class ZabbixBoxBuilder:
                 time.sleep(delay)
         
         warn(f"VM may not have fully shutdown after {max_attempts * delay} seconds, continuing...")
+
+    def _setup_ssh_port_forwarding(self, vm_name: str) -> int:
+        import random
+
+        ssh_port = random.randint(50000, 60000)
+        log(f"Using SSH port {ssh_port}")
+
+        log("Setting up SSH port forwarding...")
+        run_command([
+            'VBoxManage', 'modifyvm', vm_name,
+            '--natpf1', f'ssh,tcp,,{ssh_port},,22'
+        ])
+
+        return ssh_port
 
     def _copy_setup_script_to_work_dir(self) -> Path:
         script_file = Path(__file__).parent / "setup_vagrant.sh"
