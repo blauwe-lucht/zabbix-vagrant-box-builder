@@ -374,7 +374,7 @@ usb.present = "TRUE"
         setup_script = '''#!/bin/bash
 set -e
 
-echo "=== Setting up Vagrant user ==="
+echo "=== Setting up Vagrant user and SSH configuration ==="
 # Create vagrant user
 useradd -m -s /bin/bash vagrant || echo "User vagrant already exists"
 echo "vagrant:vagrant" | chpasswd
@@ -406,10 +406,6 @@ sed -i 's/GSSAPIAuthentication yes/GSSAPIAuthentication no/' /etc/ssh/sshd_confi
 
 # Restart SSH
 systemctl restart sshd || service ssh restart || service sshd restart
-
-echo "=== Installing VirtualBox Guest Additions dependencies ==="
-yum update -y || apt-get update -y || echo "Package manager update failed, continuing..."
-yum install -y kernel-devel gcc make perl || apt-get install -y build-essential dkms linux-headers-$(uname -r) || echo "Guest additions dependencies install failed, continuing..."
 
 echo "=== Cleaning up ==="
 # Clean package cache
