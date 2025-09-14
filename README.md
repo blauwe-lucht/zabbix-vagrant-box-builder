@@ -14,6 +14,7 @@ Automatically creates multi-provider Vagrant boxes (VirtualBox and VMware) from 
 ## Prerequisites
 
 ### Required Tools
+
 - **Python 3.8+**
 - **VirtualBox** with VBoxManage
 - **VMware Workstation** with vmrun
@@ -21,6 +22,7 @@ Automatically creates multi-provider Vagrant boxes (VirtualBox and VMware) from 
 - **sshpass** for SSH automation
 
 ### Installation
+
 ```bash
 # Install Vagrant VMware plugin
 vagrant plugin install vagrant-vmware-desktop
@@ -35,6 +37,7 @@ sudo yum install sshpass
 ## Usage
 
 ### Basic Usage
+
 ```bash
 # Create boxes for Zabbix 7.4.2 (test-only mode)
 ./create-box.py 7.4.2 --test-only
@@ -44,7 +47,8 @@ sudo yum install sshpass
 ```
 
 ### Command Line Options
-```
+
+```txt
 positional arguments:
   version              Zabbix version (e.g., 7.4.2)
 
@@ -67,10 +71,12 @@ optional arguments:
 ## Generated Boxes
 
 The tool creates two Vagrant boxes:
+
 - `zabbix-{version}-virtualbox.box` - For VirtualBox provider
 - `zabbix-{version}-vmware.box` - For VMware Workstation provider
 
 ### Box Specifications
+
 - **OS**: Red Hat Enterprise Linux (from Zabbix OVA)
 - **Memory**: 4GB RAM
 - **CPU**: 4 cores
@@ -82,14 +88,18 @@ The tool creates two Vagrant boxes:
 ## Configuration Files
 
 ### setup_vagrant.sh
+
 Configures the VM for Vagrant compatibility:
+
 - Creates vagrant user with proper SSH access
 - Configures passwordless sudo
 - Optimizes SSH daemon settings
 - Performs basic cleanup
 
 ### template.vmx
+
 VMware configuration template with:
+
 - Proper PCIe bridge configuration
 - Hardware specifications (CPU, memory)
 - Network adapter setup
@@ -98,18 +108,23 @@ VMware configuration template with:
 ## Debugging
 
 ### VS Code Integration
+
 Use the provided `.vscode/launch.json` for debugging:
+
 1. Open in VS Code
 2. Set breakpoints as needed
 3. Press F5 to start debugging
 4. Select "Create Zabbix Box - Test Only"
 
 ### Manual VM Inspection
+
 During build, VMs are named: `zabbix-box-builder-{version}-{pid}`
 During testing, boxes are named: `test-zabbix-{version}-{provider}`
 
 ### Log Output
+
 The script provides detailed logging with colored output:
+
 - 🚀 Build progress
 - 📦 Download status
 - 🔧 VM operations
@@ -120,28 +135,35 @@ The script provides detailed logging with colored output:
 
 ### Common Issues
 
-**SSH Connection Failures**
-```
+#### SSH Connection Failures
+
+```txt
 [ERROR] Failed to establish SSH connection
 ```
+
 - Ensure VM has fully booted (may take 2-3 minutes)
 - Check if Zabbix OVA password has changed from default
 
-**VMware PCIe Slot Errors**
-```
+#### VMware PCIe Slot Errors
+
+```txt
 No PCIe slot available for Ethernet0
 ```
+
 - Update `template.vmx` with proper PCIe bridge configuration
 - Ensure VMware Workstation supports virtualHW.version
 
-**Guest Additions Errors**
-```
+#### Guest Additions Errors
+
+```txt
 unknown filesystem type 'vboxsf'
 ```
+
 - This is expected and handled by disabling shared folders
 - Boxes work normally without Guest Additions
 
 ### File Locations
+
 - **Work directory**: `~/zabbix-boxes/` (configurable)
 - **Downloads**: `{work-dir}/zabbix_appliance-{version}-ovf.tar.gz`
 - **Boxes**: `{work-dir}/zabbix-{version}-{provider}.box`
@@ -150,6 +172,7 @@ unknown filesystem type 'vboxsf'
 ## Supported Versions
 
 This tool works with official Zabbix appliances that:
+
 - Are available as OVA format on `cdn.zabbix.com`
 - Use default credentials (root/zabbix)
 - Are based on Red Hat Enterprise Linux
@@ -159,6 +182,7 @@ Tested with Zabbix versions: 7.0.x, 7.4.x
 ## Contributing
 
 When contributing:
+
 1. Test with both VirtualBox and VMware providers
 2. Verify boxes work with `vagrant up` and `vagrant ssh`
 3. Follow the existing code style (minimal comments, self-documenting code)
