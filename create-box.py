@@ -350,64 +350,110 @@ usb.present = "TRUE"
         (vmware_dir / 'box.vmx').write_text(vmx_content.strip())
     
     def _setup_vagrant_user(self, vm_name: str):
-        """Setup vagrant user and SSH keys using VirtualBox console"""
+        """Setup vagrant user and SSH keys via SSH connection"""
+        import random
+        
+        # Use random high port to avoid conflicts
+        ssh_port = random.randint(50000, 60000)
+        log(f"Using SSH port {ssh_port}")
+        
+        # Configure port forwarding for SSH
+        log("Setting up SSH port forwarding...")
+        run_command([
+            'VBoxManage', 'modifyvm', vm_name,
+            '--natpf1', f'ssh,tcp,,{ssh_port},,22'
+        ])
+        
         log("Starting VM for configuration...")
         run_command(['VBoxManage', 'startvm', vm_name, '--type', 'headless'])
         
-        # Wait for VM to boot
-        self._wait_for_vm_boot(vm_name)
+        # Wait for SSH to become available
+        self._wait_for_ssh_connection(ssh_port)
         
-        # Execute commands via console
-        log("Configuring vagrant user via VM console...")
+        # Create setup script
+        setup_script = '''#!/bin/bash
+set -e
+
+echo "=== Setting up Vagrant user ==="
+# Create vagrant user
+useradd -m -s /bin/bash vagrant || echo "User vagrant already exists"
+echo "vagrant:vagrant" | chpasswd
+
+# Add vagrant to sudo group
+usermod -aG wheel vagrant 2>/dev/null || usermod -aG sudo vagrant 2>/dev/null || echo "Adding to admin groups failed, continuing..."
+
+# Setup sudo without password
+echo "vagrant ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/vagrant
+chmod 440 /etc/sudoers.d/vagrant
+
+echo "=== Setting up SSH ==="
+# Create .ssh directory
+mkdir -p /home/vagrant/.ssh
+chmod 700 /home/vagrant/.ssh
+
+# Add Vagrant insecure public key
+cat << 'EOF' > /home/vagrant/.ssh/authorized_keys
+ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEA6NF8iallvQVp22WDkTkyrtvp9eWW6A8YVr+kz4TjGYe7gHzIw+niNltGEFHzD8+v1I2YJ6oXevct1YeS0o9HZyN1Q9qgCgzUFtdOKLv6IedplqoPkcmF0aYet2PkEDo3MlTBckFXPITAMzF8dJSIFo9D8HfdOV0IAdx4O7PtixWKn5y2hMNG0zQPyUecp4pzC6kivAIhyfHilFR61RGL+GPXQ2MWZWFYbAGjyiYJnAmCP3NOTd0jMZEnDkbUvxhMmBYSdETk1rRgm+R4LOzFUGaHqHDLKLX+FIPKcF96hrucXzcWyLbIbEgE98OHlnVYCzRdK8jlqm8tehUc9c9WhQ== vagrant insecure public key
+EOF
+
+chmod 600 /home/vagrant/.ssh/authorized_keys
+chown -R vagrant:vagrant /home/vagrant/.ssh
+
+echo "=== Configuring SSH daemon ==="
+# Configure SSH for faster login
+sed -i 's/#UseDNS yes/UseDNS no/' /etc/ssh/sshd_config
+sed -i 's/GSSAPIAuthentication yes/GSSAPIAuthentication no/' /etc/ssh/sshd_config
+
+# Restart SSH
+systemctl restart sshd || service ssh restart || service sshd restart
+
+echo "=== Installing VirtualBox Guest Additions dependencies ==="
+yum update -y || apt-get update -y || echo "Package manager update failed, continuing..."
+yum install -y kernel-devel gcc make perl || apt-get install -y build-essential dkms linux-headers-$(uname -r) || echo "Guest additions dependencies install failed, continuing..."
+
+echo "=== Cleaning up ==="
+# Clean package cache
+yum clean all 2>/dev/null || apt-get clean 2>/dev/null || echo "Package cleanup failed, continuing..."
+
+# Zero out free space for compression
+dd if=/dev/zero of=/EMPTY bs=1M count=100 2>/dev/null || echo "Zeroing completed"
+rm -f /EMPTY
+
+echo "=== Vagrant setup completed ==="
+'''
         
-        # Login as root with password 'zabbix'
-        self._send_console_command(vm_name, 'root')
-        self._send_console_command(vm_name, 'zabbix')
+        # Write script to temp file
+        script_path = self.work_dir / "setup_vagrant.sh"
+        script_path.write_text(setup_script)
         
-        # Create vagrant user
-        commands = [
-            'useradd -m -s /bin/bash vagrant || echo "User exists"',
-            'echo "vagrant:vagrant" | chpasswd',
-            'usermod -aG wheel vagrant 2>/dev/null || usermod -aG sudo vagrant',
-            'echo "vagrant ALL=(ALL) NOPASSWD:ALL" > /etc/sudoers.d/vagrant',
-            'chmod 440 /etc/sudoers.d/vagrant',
+        try:
+            # Copy script to VM and execute via SSH
+            log("Copying setup script to VM...")
+            run_command([
+                'sshpass', '-p', 'zabbix',
+                'scp', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                '-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no',
+                '-P', str(ssh_port), str(script_path), 'root@127.0.0.1:/tmp/setup_vagrant.sh'
+            ])
             
-            # Setup SSH directory
-            'mkdir -p /home/vagrant/.ssh',
-            'chmod 700 /home/vagrant/.ssh',
+            log("Executing setup script in VM...")
+            run_command([
+                'sshpass', '-p', 'zabbix',
+                'ssh', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                '-o', 'PreferredAuthentications=password', '-o', 'PubkeyAuthentication=no',
+                '-p', str(ssh_port), 'root@127.0.0.1',
+                'chmod +x /tmp/setup_vagrant.sh && /tmp/setup_vagrant.sh'
+            ])
             
-            # Add vagrant SSH key
-            'cat > /home/vagrant/.ssh/authorized_keys << "EOF"',
-            'ssh-rsa AAAAB3NzaC1yc2EAAAABIwAAAQEA6NF8iallvQVp22WDkTkyrtvp9eWW6A8YVr+kz4TjGYe7gHzIw+niNltGEFHzD8+v1I2YJ6oXevct1YeS0o9HZyN1Q9qgCgzUFtdOKLv6IedplqoPkcmF0aYet2PkEDo3MlTBckFXPITAMzF8dJSIFo9D8HfdOV0IAdx4O7PtixWKn5y2hMNG0zQPyUecp4pzC6kivAIhyfHilFR61RGL+GPXQ2MWZWFYbAGjyiYJnAmCP3NOTd0jMZEnDkbUvxhMmBYSdETk1rRgm+R4LOzFUGaHqHDLKLX+FIPKcF96hrucXzcWyLbIbEgE98OHlnVYCzRdK8jlqm8tehUc9c9WhQ== vagrant insecure public key',
-            'EOF',
+        finally:
+            # Stop the VM
+            log("Stopping VM...")
+            run_command(['VBoxManage', 'controlvm', vm_name, 'poweroff'])
+            self._wait_for_vm_shutdown(vm_name)
             
-            'chmod 600 /home/vagrant/.ssh/authorized_keys',
-            'chown -R vagrant:vagrant /home/vagrant/.ssh',
-            
-            # Configure SSH daemon
-            'sed -i "s/#UseDNS yes/UseDNS no/" /etc/ssh/sshd_config',
-            'sed -i "s/GSSAPIAuthentication yes/GSSAPIAuthentication no/" /etc/ssh/sshd_config',
-            'systemctl restart sshd',
-            
-            # Install Guest Additions dependencies
-            'yum install -y kernel-devel gcc make perl || echo "Package install failed"',
-            
-            # Clean up
-            'yum clean all || echo "Cleanup failed"',
-            'dd if=/dev/zero of=/EMPTY bs=1M count=100 2>/dev/null || echo "Zeroing completed"',
-            'rm -f /EMPTY',
-            
-            'echo "Vagrant setup completed"',
-            'poweroff'
-        ]
-        
-        for cmd in commands:
-            self._send_console_command(vm_name, cmd)
-            import time
-            time.sleep(1)  # Brief pause between commands
-        
-        # Wait for shutdown
-        self._wait_for_vm_shutdown(vm_name)
+            # Clean up script
+            if script_path.exists():
+                script_path.unlink()
     
     def _wait_for_vm_boot(self, vm_name: str, max_attempts: int = 40, delay: int = 5):
         """Wait for VM to boot and show login prompt"""
@@ -496,11 +542,11 @@ usb.present = "TRUE"
         
         return scancodes.get(char.lower(), ['39', 'b9'])  # Default to space if char not found
     
-    def _wait_for_ssh_connection(self, max_attempts: int = 30, delay: int = 5):
+    def _wait_for_ssh_connection(self, ssh_port: int, max_attempts: int = 30, delay: int = 5):
         """Wait for SSH connection to become available"""
         import time
         
-        log(f"Waiting for SSH connection (max {max_attempts * delay} seconds)...")
+        log(f"Waiting for SSH connection on port {ssh_port} (max {max_attempts * delay} seconds)...")
         
         for attempt in range(max_attempts):
             try:
@@ -508,23 +554,30 @@ usb.present = "TRUE"
                 result = subprocess.run([
                     'sshpass', '-p', 'zabbix',
                     'ssh', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
-                    '-o', 'ConnectTimeout=3', '-o', 'BatchMode=yes',
-                    '-p', '2222', 'root@127.0.0.1',
+                    '-o', 'ConnectTimeout=5', '-o', 'PreferredAuthentications=password',
+                    '-o', 'PubkeyAuthentication=no', '-o', 'PasswordAuthentication=yes',
+                    '-p', str(ssh_port), 'root@127.0.0.1',
                     'echo "SSH connection successful"'
-                ], capture_output=True, timeout=10)
+                ], capture_output=True, timeout=15, text=True)
                 
                 if result.returncode == 0:
                     log(f"✅ SSH connection established after {attempt * delay + delay} seconds")
                     return
+                else:
+                    log(f"SSH attempt {attempt + 1} failed (exit code {result.returncode})")
+                    if result.stderr:
+                        log(f"SSH error: {result.stderr[:100]}")
                     
-            except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
-                pass
+            except subprocess.TimeoutExpired:
+                log(f"SSH attempt {attempt + 1} timed out")
+            except subprocess.CalledProcessError as e:
+                log(f"SSH attempt {attempt + 1} failed with error: {e}")
             
             if attempt < max_attempts - 1:
-                log(f"SSH attempt {attempt + 1}/{max_attempts} failed, retrying in {delay} seconds...")
+                log(f"Retrying SSH connection in {delay} seconds...")
                 time.sleep(delay)
         
-        error(f"Failed to establish SSH connection after {max_attempts * delay} seconds")
+        error(f"Failed to establish SSH connection on port {ssh_port} after {max_attempts * delay} seconds")
     
     def _wait_for_vm_shutdown(self, vm_name: str, max_attempts: int = 20, delay: int = 2):
         """Wait for VM to completely shut down"""
