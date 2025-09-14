@@ -3,20 +3,25 @@
     "configurations": [
         {
             "name": "Create Zabbix Box - Test Only",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/create-box.py",
-            "args": ["7.4.2", "--test-only"],
+            "args": [
+                "7.4.2",
+                "--test-only"
+            ],
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "justMyCode": false
         },
         {
             "name": "Create Zabbix Box - Full Build",
-            "type": "python",
+            "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/create-box.py",
-            "args": ["7.4.2"],
+            "args": [
+                "7.4.2"
+            ],
             "console": "integratedTerminal",
             "cwd": "${workspaceFolder}",
             "justMyCode": false
