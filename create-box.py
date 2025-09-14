@@ -229,8 +229,7 @@ class ZabbixBoxBuilder:
         finally:
             # Stop the VM
             log("Stopping VM...")
-            run_command(['VBoxManage', 'controlvm', vm_name, 'poweroff'])
-            self._wait_for_vm_shutdown(vm_name)
+            self._graceful_shutdown(vm_name, ssh_port)
             
             # Clean up script
             if script_path.exists():
@@ -273,32 +272,29 @@ class ZabbixBoxBuilder:
         
         error(f"Failed to establish SSH connection on port {ssh_port} after {max_attempts * delay} seconds")
     
-    def _wait_for_vm_shutdown(self, vm_name: str, max_attempts: int = 20, delay: int = 2):
+    def _wait_for_vm_shutdown(self, vm_name: str, max_attempts: int = 20, delay: int = 2) -> bool:
         """Wait for VM to completely shut down"""
         import time
-        
-        log("Waiting for VM to shutdown...")
-        
+
         for attempt in range(max_attempts):
             try:
                 # Check VM state
                 result = subprocess.run([
                     'VBoxManage', 'showvminfo', vm_name, '--machinereadable'
                 ], capture_output=True, text=True)
-                
+
                 if result.returncode == 0:
                     # Look for VMState="poweroff" in output
                     if 'VMState="poweroff"' in result.stdout:
-                        log(f"✅ VM shutdown completed after {attempt * delay + delay} seconds")
-                        return
-                
+                        return True
+
             except subprocess.CalledProcessError:
                 pass
-            
+
             if attempt < max_attempts - 1:
                 time.sleep(delay)
-        
-        warn(f"VM may not have fully shutdown after {max_attempts * delay} seconds, continuing...")
+
+        return False
 
     def _setup_ssh_port_forwarding(self, vm_name: str) -> int:
         import random
@@ -313,6 +309,33 @@ class ZabbixBoxBuilder:
         ])
 
         return ssh_port
+
+    def _graceful_shutdown(self, vm_name: str, ssh_port: int):
+        try:
+            log("Sending shutdown command via SSH...")
+            subprocess.run([
+                'sshpass', '-p', 'zabbix',
+                'ssh', '-o', 'StrictHostKeyChecking=no', '-o', 'UserKnownHostsFile=/dev/null',
+                '-o', 'ConnectTimeout=10', '-o', 'PreferredAuthentications=password',
+                '-o', 'PubkeyAuthentication=no', '-p', str(ssh_port), 'root@127.0.0.1',
+                'shutdown -h now'
+            ], timeout=15, capture_output=True)
+
+            log("Waiting for graceful shutdown...")
+            if self._wait_for_vm_shutdown(vm_name, max_attempts=10, delay=1):
+                log("✅ VM shutdown gracefully")
+                return
+
+        except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+            log("Graceful shutdown failed, forcing poweroff...")
+
+        # Force poweroff as fallback
+        log("Forcing VM poweroff...")
+        try:
+            run_command(['VBoxManage', 'controlvm', vm_name, 'poweroff'])
+            self._wait_for_vm_shutdown(vm_name, max_attempts=10, delay=1)
+        except:
+            pass
 
     def _copy_setup_script_to_work_dir(self) -> Path:
         script_file = Path(__file__).parent / "setup_vagrant.sh"
