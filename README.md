@@ -77,7 +77,7 @@ The tool creates two Vagrant boxes:
 
 ### Box Specifications
 
-- **OS**: Red Hat Enterprise Linux (from Zabbix OVA)
+- **OS**: Alma Linux (from Zabbix OVA)
 - **Memory**: 4GB RAM
 - **CPU**: 4 cores
 - **Disk**: ~10GB (from original OVA)
@@ -175,7 +175,7 @@ This tool works with official Zabbix appliances that:
 
 - Are available as OVA format on `cdn.zabbix.com`
 - Use default credentials (root/zabbix)
-- Are based on Red Hat Enterprise Linux
+- Are based on Alma Linux
 
 Tested with Zabbix versions: 7.0.x, 7.4.x
 
