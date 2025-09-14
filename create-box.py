@@ -358,7 +358,10 @@ class ZabbixBoxBuilder:
   config.vm.guest = :linux
   config.vm.communicator = :ssh
   config.vm.boot_timeout = 300
-  
+
+  # Disable shared folders since Guest Additions are not installed
+  config.vm.synced_folder ".", "/vagrant", disabled: true
+
   config.vm.provider "''' + provider.split('_')[0] + '''" do |provider|
     provider.memory = 4096
     provider.cpus = 4
