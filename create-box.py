@@ -188,134 +188,6 @@ class ZabbixBoxBuilder:
             error(f"Failed to extract OVF: {e}")
             raise
     
-    def create_virtualbox_box(self) -> Path:
-        """Create VirtualBox Vagrant box from OVA"""
-        if self.vbox_box_path.exists():
-            log("📦 VirtualBox box already exists, skipping creation")
-            return self.vbox_box_path
-        
-        log("🔧 Creating VirtualBox box...")
-        
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-            vbox_dir = temp_path / "virtualbox"
-            vbox_dir.mkdir()
-            
-            # Import OVF to VirtualBox
-            vm_name = f"zabbix-temp-{os.getpid()}"
-            log(f"Importing OVF to VirtualBox as '{vm_name}'...")
-            
-            try:
-                # Use the actual OVF path returned from download
-                ovf_path = self.download_ovf()
-                run_command([
-                    'VBoxManage', 'import', str(ovf_path),
-                    '--vsys', '0', '--vmname', vm_name
-                ])
-                
-                
-                # Configure VM for Vagrant before export
-                log("Configuring VM for Vagrant...")
-                self._setup_vagrant_user(vm_name)
-                
-                # Export as OVF for Vagrant
-                log("Exporting VM as OVF...")
-                run_command([
-                    'VBoxManage', 'export', vm_name,
-                    '--output', str(vbox_dir / 'box.ovf'),
-                    '--options', 'manifest'
-                ], cwd=vbox_dir)
-                
-                # Create Vagrant metadata
-                self._create_vagrant_files(vbox_dir, 'virtualbox')
-                
-                # Package the box
-                log("Packaging VirtualBox box...")
-                with tarfile.open(self.vbox_box_path, 'w:gz') as tar:
-                    for file_path in vbox_dir.rglob('*'):
-                        if file_path.is_file():
-                            tar.add(file_path, arcname=file_path.relative_to(vbox_dir))
-                
-                log("✅ VirtualBox box created")
-                
-            finally:
-                # Clean up VirtualBox VM
-                try:
-                    run_command(['VBoxManage', 'unregistervm', vm_name, '--delete'])
-                except:
-                    pass  # VM might not exist if import failed
-        
-        return self.vbox_box_path
-    
-    def create_vmware_box(self) -> Path:
-        """Create VMware Workstation Vagrant box"""
-        if self.vmware_box_path.exists():
-            log("📦 VMware box already exists, skipping creation")
-            return self.vmware_box_path
-        
-        log("🔧 Creating VMware box...")
-        
-        with tempfile.TemporaryDirectory() as temp_dir:
-            temp_path = Path(temp_dir)
-            vmware_dir = temp_path / "vmware"
-            vmware_dir.mkdir()
-            
-            # First create VirtualBox version to get the VMDK
-            vbox_temp_dir = temp_path / "vbox_temp"
-            vbox_temp_dir.mkdir()
-            
-            vm_name = f"zabbix-vmware-temp-{os.getpid()}"
-            
-            try:
-                # Import and immediately export to get VMDK
-                ovf_path = self.download_ovf()
-                run_command([
-                    'VBoxManage', 'import', str(ovf_path),
-                    '--vsys', '0', '--vmname', vm_name
-                ])
-                
-                
-                # Configure VM for Vagrant before export
-                log("Configuring VM for Vagrant...")
-                self._setup_vagrant_user(vm_name)
-                
-                run_command([
-                    'VBoxManage', 'export', vm_name,
-                    '--output', str(vbox_temp_dir / 'temp.ovf')
-                ], cwd=vbox_temp_dir)
-                
-                # Find and copy the VMDK
-                vmdk_files = list(vbox_temp_dir.glob('*.vmdk'))
-                if not vmdk_files:
-                    error("No VMDK file found in exported OVF")
-                
-                # Copy VMDK to VMware directory
-                shutil.copy2(vmdk_files[0], vmware_dir / 'box-disk001.vmdk')
-                
-                # Create VMX file
-                self._create_vmx_file(vmware_dir)
-                
-                # Create Vagrant metadata
-                self._create_vagrant_files(vmware_dir, 'vmware_workstation')
-                
-                # Package the box
-                log("Packaging VMware box...")
-                with tarfile.open(self.vmware_box_path, 'w:gz') as tar:
-                    for file_path in vmware_dir.rglob('*'):
-                        if file_path.is_file():
-                            tar.add(file_path, arcname=file_path.relative_to(vmware_dir))
-                
-                log("✅ VMware box created")
-                
-            finally:
-                # Clean up VirtualBox VM
-                try:
-                    run_command(['VBoxManage', 'unregistervm', vm_name, '--delete'])
-                except:
-                    pass
-        
-        return self.vmware_box_path
-    
     def _create_vmx_file(self, vmware_dir: Path):
         vmx_template_file = Path(__file__).parent / "template.vmx"
         if not vmx_template_file.exists():
@@ -563,33 +435,134 @@ end
         """Main build process"""
         log(f"🚀 Building Zabbix {self.version} multi-provider box")
         log(f"Working directory: {self.work_dir}")
-        
+
         # Ensure work directory exists
         self.work_dir.mkdir(parents=True, exist_ok=True)
-        
+
         # Download OVF
         self.download_ovf()
-        
-        # Create both box types
-        vbox_path = self.create_virtualbox_box()
-        vmware_path = self.create_vmware_box()
-        
+
+        # Create both box types efficiently
+        vbox_path, vmware_path = self._create_both_boxes()
+
         # Test boxes
         vbox_ok = self.test_box(vbox_path, 'virtualbox')
         vmware_ok = self.test_box(vmware_path, 'vmware_workstation')
-        
+
         if not vbox_ok or not vmware_ok:
             error("Box testing failed!")
-        
+
         log("✅ All boxes created and tested successfully!")
         log(f"VirtualBox box: {vbox_path}")
         log(f"VMware box: {vmware_path}")
-        
+
         # Upload if requested
         if not self.test_only:
             response = input(f"{Colors.BLUE}Upload to Vagrant Cloud? (y/N): {Colors.RESET}")
             if response.lower() in ('y', 'yes'):
                 self.upload_to_vagrant_cloud()
+
+    def _create_both_boxes(self) -> tuple[Path, Path]:
+        if self.vbox_box_path.exists() and self.vmware_box_path.exists():
+            log("📦 Both boxes already exist, skipping creation")
+            return self.vbox_box_path, self.vmware_box_path
+
+        log("🔧 Creating both VirtualBox and VMware boxes...")
+
+        vm_name = f"zabbix-temp-{os.getpid()}"
+
+        try:
+            self._import_and_configure_vm(vm_name)
+
+            if not self.vbox_box_path.exists():
+                self._export_virtualbox_box(vm_name)
+
+            if not self.vmware_box_path.exists():
+                self._export_vmware_box(vm_name)
+
+        finally:
+            self._cleanup_vm(vm_name)
+
+        return self.vbox_box_path, self.vmware_box_path
+
+    def _import_and_configure_vm(self, vm_name: str):
+        log("Importing OVF to VirtualBox...")
+        ovf_path = self.download_ovf()
+        run_command([
+            'VBoxManage', 'import', str(ovf_path),
+            '--vsys', '0', '--vmname', vm_name
+        ])
+
+        log("Configuring VM for Vagrant...")
+        self._setup_vagrant_user(vm_name)
+
+    def _export_virtualbox_box(self, vm_name: str):
+        log("📦 Creating VirtualBox box...")
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            vbox_dir = temp_path / "virtualbox"
+            vbox_dir.mkdir()
+
+            log("Exporting VM as OVF...")
+            run_command([
+                'VBoxManage', 'export', vm_name,
+                '--output', str(vbox_dir / 'box.ovf'),
+                '--options', 'manifest'
+            ], cwd=vbox_dir)
+
+            self._create_vagrant_files(vbox_dir, 'virtualbox')
+
+            log("Packaging VirtualBox box...")
+            with tarfile.open(self.vbox_box_path, 'w:gz') as tar:
+                for file_path in vbox_dir.rglob('*'):
+                    if file_path.is_file():
+                        tar.add(file_path, arcname=file_path.relative_to(vbox_dir))
+
+            log("✅ VirtualBox box created")
+
+    def _export_vmware_box(self, vm_name: str):
+        log("📦 Creating VMware box...")
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            temp_path = Path(temp_dir)
+            vmware_dir = temp_path / "vmware"
+            vmware_dir.mkdir()
+
+            vmdk_path = self._find_vm_disk(vm_name)
+            shutil.copy2(vmdk_path, vmware_dir / 'box-disk001.vmdk')
+
+            self._create_vmx_file(vmware_dir)
+            self._create_vagrant_files(vmware_dir, 'vmware_workstation')
+
+            log("Packaging VMware box...")
+            with tarfile.open(self.vmware_box_path, 'w:gz') as tar:
+                for file_path in vmware_dir.rglob('*'):
+                    if file_path.is_file():
+                        tar.add(file_path, arcname=file_path.relative_to(vmware_dir))
+
+            log("✅ VMware box created")
+
+    def _find_vm_disk(self, vm_name: str) -> Path:
+        result = run_command([
+            'VBoxManage', 'showvminfo', vm_name, '--machinereadable'
+        ], capture_output=True)
+
+        for line in result.stdout.splitlines():
+            if line.startswith('"SATA Controller-0-0"='):
+                vmdk_path_str = line.split('=', 1)[1].strip('"')
+                vmdk_path = Path(vmdk_path_str)
+                if vmdk_path.exists():
+                    return vmdk_path
+
+        error(f"Could not find VMDK file for VM {vm_name}")
+        raise SystemExit  # This line never executes but satisfies type checker
+
+    def _cleanup_vm(self, vm_name: str):
+        try:
+            run_command(['VBoxManage', 'unregistervm', vm_name, '--delete'])
+        except:
+            pass
 
 def main():
     parser = argparse.ArgumentParser(
