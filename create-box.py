@@ -318,39 +318,14 @@ class ZabbixBoxBuilder:
         return self.vmware_box_path
     
     def _create_vmx_file(self, vmware_dir: Path):
-        """Create VMware VMX configuration file"""
-        vmx_content = """#!/usr/bin/vmware
-config.version = "8"
-virtualHW.version = "19"
-memSize = "4096"
-numvcpus = "4"
-displayName = "Zabbix Server"
-guestOS = "rhel8-64"
+        vmx_template_file = Path(__file__).parent / "template.vmx"
+        if not vmx_template_file.exists():
+            error(f"VMX template not found: {vmx_template_file}")
+        vmx_content = vmx_template_file.read_text()
 
-# Hard Disk
-scsi0.present = "TRUE"
-scsi0.virtualDev = "lsilogic"
-scsi0:0.present = "TRUE"
-scsi0:0.fileName = "box-disk001.vmdk"
-scsi0:0.deviceType = "scsi-hardDisk"
-
-# Network
-ethernet0.present = "TRUE"
-ethernet0.networkName = "NAT"
-ethernet0.virtualDev = "e1000"
-ethernet0.addressType = "generated"
-
-# Settings
-vmci0.present = "TRUE"
-hpet0.present = "TRUE"
-floppy0.present = "FALSE"
-sound.present = "FALSE"
-usb.present = "TRUE"
-"""
         (vmware_dir / 'box.vmx').write_text(vmx_content.strip())
     
     def _setup_vagrant_user(self, vm_name: str):
-        """Setup vagrant user and SSH keys via SSH connection"""
         import random
         
         # Use random high port to avoid conflicts
@@ -370,15 +345,7 @@ usb.present = "TRUE"
         # Wait for SSH to become available
         self._wait_for_ssh_connection(ssh_port)
         
-        # Read setup script from file
-        script_file = Path(__file__).parent / "setup_vagrant.sh"
-        if not script_file.exists():
-            error(f"Setup script not found: {script_file}")
-        setup_script = script_file.read_text()
-        
-        # Write script to temp file
-        script_path = self.work_dir / "setup_vagrant.sh"
-        script_path.write_text(setup_script)
+        script_path = self._copy_setup_script_to_work_dir()
         
         try:
             # Copy script to VM and execute via SSH
@@ -559,7 +526,16 @@ usb.present = "TRUE"
                 time.sleep(delay)
         
         warn(f"VM may not have fully shutdown after {max_attempts * delay} seconds, continuing...")
-    
+
+    def _copy_setup_script_to_work_dir(self) -> Path:
+        script_file = Path(__file__).parent / "setup_vagrant.sh"
+        if not script_file.exists():
+            error(f"Setup script not found: {script_file}")
+
+        script_path = self.work_dir / "setup_vagrant.sh"
+        script_path.write_text(script_file.read_text())
+        return script_path
+
     def _create_vagrant_files(self, box_dir: Path, provider: str):
         """Create Vagrant metadata and Vagrantfile"""
         
