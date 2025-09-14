@@ -322,8 +322,8 @@ class ZabbixBoxBuilder:
         vmx_content = """#!/usr/bin/vmware
 config.version = "8"
 virtualHW.version = "19"
-memSize = "2048"
-numvcpus = "2"
+memSize = "4096"
+numvcpus = "4"
 displayName = "Zabbix Server"
 guestOS = "rhel8-64"
 
@@ -574,8 +574,8 @@ usb.present = "TRUE"
   config.vm.boot_timeout = 300
   
   config.vm.provider "''' + provider.split('_')[0] + '''" do |provider|
-    provider.memory = 2048
-    provider.cpus = 2
+    provider.memory = 4096
+    provider.cpus = 4
     provider.gui = false
 ''' + ('    provider.linked_clone = false' if 'vmware' in provider else '') + '''
   end
