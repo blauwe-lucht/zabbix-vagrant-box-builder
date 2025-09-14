@@ -1,8 +1,7 @@
 #!/bin/bash
-set -e
+set -euxo pipefail
 
 echo "=== Setting up Vagrant user and SSH configuration ==="
-# Create vagrant user
 useradd -m -s /bin/bash vagrant || echo "User vagrant already exists"
 echo "vagrant:vagrant" | chpasswd
 
