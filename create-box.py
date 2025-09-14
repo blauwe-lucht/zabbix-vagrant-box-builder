@@ -355,7 +355,7 @@ class ZabbixBoxBuilder:
         
         # Vagrantfile
         vagrantfile_content = '''Vagrant.configure("2") do |config|
-  config.vm.guest = :linux
+  config.vm.guest = :redhat
   config.vm.communicator = :ssh
   config.vm.boot_timeout = 300
 
