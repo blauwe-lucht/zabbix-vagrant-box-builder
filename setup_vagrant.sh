@@ -37,6 +37,17 @@ sed -i 's/PasswordAuthentication no/PasswordAuthentication yes/' /etc/ssh/sshd_c
 # Restart SSH
 systemctl restart sshd || service ssh restart || service sshd restart
 
+echo "=== Installing VMware Tools ==="
+# Install open-vm-tools for VMware compatibility
+if command -v vmware-toolbox-cmd >/dev/null 2>&1; then
+    echo "VMware Tools already installed"
+else
+    echo "Installing open-vm-tools..."
+    yum install -y open-vm-tools || echo "VMware Tools installation failed, continuing..."
+    systemctl enable vmtoolsd 2>/dev/null || echo "Failed to enable vmtoolsd"
+    systemctl start vmtoolsd 2>/dev/null || echo "Failed to start vmtoolsd"
+fi
+
 echo "=== Cleaning up ==="
 # Clean package cache
 yum clean all 2>/dev/null || apt-get clean 2>/dev/null || echo "Package cleanup failed, continuing..."
