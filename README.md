@@ -39,10 +39,10 @@ sudo yum install sshpass
 ### Basic Usage
 
 ```bash
-# Create boxes for Zabbix 7.4.2 (test-only mode)
-./create-box.py 7.4.2 --test-only
+# Create boxes for Zabbix 7.4.2
+./create-box.py 7.4.2
 
-# Create and upload boxes to Vagrant Cloud
+# Create boxes with custom box name
 ./create-box.py 7.4.2 --box-name myuser/zabbix-server
 ```
 
@@ -53,9 +53,8 @@ positional arguments:
   version              Zabbix version (e.g., 7.4.2)
 
 optional arguments:
-  --box-name BOX_NAME  Vagrant Cloud box name (default: blauwelucht/zabbix-server)
+  --box-name BOX_NAME  Box name for metadata (default: blauwelucht/zabbix-server)
   --work-dir WORK_DIR  Working directory for downloads and builds (default: ~/zabbix-boxes)
-  --test-only          Only build and test locally, do not upload
 ```
 
 ## How It Works
@@ -63,10 +62,77 @@ optional arguments:
 1. **Download OVA**: Fetches official Zabbix appliance from `cdn.zabbix.com`
 2. **Import & Configure**: Imports OVA to VirtualBox and configures for Vagrant
 3. **Setup Vagrant User**: Creates vagrant user with SSH keys and sudo access
-4. **Export Formats**: Exports VirtualBox box and creates VMware-compatible version
-5. **Package Boxes**: Creates `.box` files with proper Vagrant metadata
-6. **Test Boxes**: Validates both boxes boot and accept SSH connections
-7. **Upload** *(optional)*: Uploads to Vagrant Cloud
+4. **Install VMware Tools**: Installs open-vm-tools for VMware compatibility
+5. **Export Formats**: Exports VirtualBox box and creates VMware-compatible version
+6. **Package Boxes**: Creates `.box` files with proper Vagrant metadata
+7. **Test Boxes**: Validates both boxes boot and accept SSH connections
+
+## Publishing Boxes
+
+After the tool completes, you'll have two box files in your work directory (default: `~/zabbix-boxes/`):
+
+- `zabbix-{version}-virtualbox.box`
+- `zabbix-{version}-vmware.box`
+
+### Manual Upload to Vagrant Cloud
+
+To publish these boxes to Vagrant Cloud, use the following commands:
+
+```bash
+# Login to HCP
+hcp auth login
+
+# Set your Vagrant Cloud token
+export VAGRANT_CLOUD_TOKEN="$(hcp auth print-access-token)"
+
+# Create version
+vagrant cloud version create {your-username}/zabbix-server {version}
+
+# Create and upload providers
+vagrant cloud provider create {your-username}/zabbix-server virtualbox {version}
+vagrant cloud provider upload {your-username}/zabbix-server virtualbox {version} amd64 ~/zabbix-boxes/zabbix-{version}-virtualbox.box
+
+vagrant cloud provider create {your-username}/zabbix-server vmware_workstation {version}
+vagrant cloud provider upload {your-username}/zabbix-server vmware_workstation {version} amd64 ~/zabbix-boxes/zabbix-{version}-vmware.box
+
+# Release the version
+vagrant cloud version release {your-username}/zabbix-server {version}
+```
+
+### Example for Zabbix 7.4.2
+
+```bash
+hcp auth login
+export VAGRANT_CLOUD_TOKEN="$(hcp auth print-access-token)"
+vagrant cloud version create myuser/zabbix-server 7.4.2
+vagrant cloud provider create myuser/zabbix-server virtualbox 7.4.2
+vagrant cloud provider upload myuser/zabbix-server virtualbox 7.4.2 amd64 ~/zabbix-boxes/zabbix-7.4.2-virtualbox.box
+vagrant cloud provider create myuser/zabbix-server vmware_workstation 7.4.2
+vagrant cloud provider upload myuser/zabbix-server vmware_workstation 7.4.2 amd64 ~/zabbix-boxes/zabbix-7.4.2-vmware.box
+vagrant cloud version release myuser/zabbix-server 7.4.2
+```
+
+### Alternative: Web Interface
+
+You can also upload boxes manually through the Vagrant Cloud web interface at [https://portal.cloud.hashicorp.com/services/vagrant/registries](https://portal.cloud.hashicorp.com/services/vagrant/registries).
+
+### Local Testing
+
+To test boxes locally without publishing:
+
+```bash
+# Add box locally
+vagrant box add test-zabbix ~/zabbix-boxes/zabbix-7.4.2-virtualbox.box --provider virtualbox
+
+# Create test Vagrantfile
+echo 'Vagrant.configure("2") { |config| config.vm.box = "test-zabbix" }' > Vagrantfile
+
+# Test
+vagrant up
+vagrant ssh
+vagrant destroy -f
+vagrant box remove test-zabbix
+```
 
 ## Generated Boxes
 

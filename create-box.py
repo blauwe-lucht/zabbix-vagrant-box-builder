@@ -26,8 +26,7 @@ def main():
     builder = ZabbixBoxBuilder(
         version=args.version,
         box_name=args.box_name,
-        work_dir=args.work_dir,
-        test_only=args.test_only
+        work_dir=args.work_dir
     )
     
     try:
@@ -53,11 +52,6 @@ def parse_command_line_arguments():
         type=Path,
         default=Path.home() / 'zabbix-boxes',
         help='Working directory for downloads and builds'
-    )
-    parser.add_argument(
-        '--test-only',
-        action='store_true',
-        help='Only build and test locally, do not upload'
     )
     
     args = parser.parse_args()

@@ -8,17 +8,15 @@ from pathlib import Path
 from typing import Optional
 from urllib.request import urlopen, urlretrieve
 
-from colors import Colors
 from output import log, warn, error
 from commands import run_command
 
 
 class ZabbixBoxBuilder:
-    def __init__(self, version: str, box_name: str, work_dir: Path, test_only: bool = False):
+    def __init__(self, version: str, box_name: str, work_dir: Path):
         self.version = version
         self.box_name = box_name
         self.work_dir = work_dir
-        self.test_only = test_only
 
         # Derive major.minor version for URL
         version_parts = version.split('.')
@@ -345,48 +343,6 @@ end
                 except:
                     pass
 
-    def upload_to_vagrant_cloud(self):
-        """Upload boxes to Vagrant Cloud"""
-        if self.test_only:
-            log("🚫 Test-only mode, skipping upload")
-            return
-
-        log("☁️  Uploading to Vagrant Cloud...")
-
-        version_name = f"{self.version}"
-
-        # Create version
-        log(f"Creating version {version_name}...")
-        try:
-            run_command(['vagrant', 'cloud', 'version', 'create', self.box_name, version_name])
-        except:
-            warn(f"Version {version_name} might already exist, continuing...")
-
-        # Upload VirtualBox provider
-        log("Uploading VirtualBox provider...")
-        run_command([
-            'vagrant', 'cloud', 'provider', 'upload',
-            self.box_name, 'virtualbox', version_name, 'amd64',
-            str(self.vbox_box_path)
-        ])
-
-        # Upload VMware provider
-        log("Uploading VMware provider...")
-        run_command([
-            'vagrant', 'cloud', 'provider', 'upload',
-            self.box_name, 'vmware_workstation', version_name, 'amd64',
-            str(self.vmware_box_path)
-        ])
-
-        # Ask about release
-        response = input(f"{Colors.BLUE}Release version {version_name}? (y/N): {Colors.RESET}")
-        if response.lower() in ('y', 'yes'):
-            run_command(['vagrant', 'cloud', 'version', 'release', self.box_name, version_name])
-            log(f"✅ Version {version_name} released!")
-        else:
-            log(f"📦 Version {version_name} uploaded but not released")
-            log(f"Release manually with: vagrant cloud version release {self.box_name} {version_name}")
-
     def build(self):
         """Main build process"""
         log(f"🚀 Building Zabbix {self.version} multi-provider box")
@@ -412,11 +368,29 @@ end
         log(f"VirtualBox box: {vbox_path}")
         log(f"VMware box: {vmware_path}")
 
-        # Upload if requested
-        if not self.test_only:
-            response = input(f"{Colors.BLUE}Upload to Vagrant Cloud? (y/N): {Colors.RESET}")
-            if response.lower() in ('y', 'yes'):
-                self.upload_to_vagrant_cloud()
+        self._show_next_steps(vbox_path, vmware_path)
+
+    def _show_next_steps(self, vbox_path: Path, vmware_path: Path):
+        """Display next steps for using the created boxes"""
+        log("")
+        log("📋 Next Steps:")
+        log("")
+        log("1. Test boxes locally:")
+        log(f"   vagrant box add test-zabbix-{self.version} {vbox_path} --provider virtualbox")
+        log(f"   vagrant box add test-zabbix-{self.version} {vmware_path} --provider vmware_workstation")
+        log("")
+        log("2. Upload to Vagrant Cloud (replace 'your-username' with your actual username):")
+        log(f"   export VAGRANT_CLOUD_TOKEN=\"your-token-here\"")
+        log(f"   vagrant cloud version create your-username/zabbix-server {self.version}")
+        log(f"   vagrant cloud provider create your-username/zabbix-server virtualbox {self.version}")
+        log(f"   vagrant cloud provider upload your-username/zabbix-server virtualbox {self.version} amd64 {vbox_path}")
+        log(f"   vagrant cloud provider create your-username/zabbix-server vmware_workstation {self.version}")
+        log(f"   vagrant cloud provider upload your-username/zabbix-server vmware_workstation {self.version} amd64 {vmware_path}")
+        log(f"   vagrant cloud version release your-username/zabbix-server {self.version}")
+        log("")
+        log("3. Or upload via web interface: https://app.vagrantup.com")
+        log("")
+        log("📖 See README.md for detailed instructions and examples")
 
     def _create_all_boxes(self) -> tuple[Path, Path]:
         if self.vbox_box_path.exists() and self.vmware_box_path.exists():

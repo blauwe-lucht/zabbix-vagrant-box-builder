@@ -2,20 +2,7 @@
     "version": "0.2.0",
     "configurations": [
         {
-            "name": "Create Zabbix Box - Test Only",
-            "type": "debugpy",
-            "request": "launch",
-            "program": "${workspaceFolder}/create-box.py",
-            "args": [
-                "7.4.2",
-                "--test-only"
-            ],
-            "console": "integratedTerminal",
-            "cwd": "${workspaceFolder}",
-            "justMyCode": false
-        },
-        {
-            "name": "Create Zabbix Box - Full Build",
+            "name": "Create Zabbix Box",
             "type": "debugpy",
             "request": "launch",
             "program": "${workspaceFolder}/create-box.py",
